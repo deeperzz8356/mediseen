@@ -13,6 +13,8 @@ pinned: false
 **Problem Statement ID:** HVAI-03  
 **Hackathon:** Hackverse 2.0
 
+**Status:** Hackathon prototype. Setup and clinical performance have not been independently validated; this project is not a substitute for professional medical advice.
+
 ## 📝 Project Overview
 Current AI health analysis models often operate as "Black Boxes", providing accurate results without explaining the underlying reasoning. Furthermore, healthcare tools are often fragmented, with separate apps for health analysis, diet planning, and health education.
 
@@ -128,8 +130,8 @@ If you change any Render secrets or variables, redeploy the backend and rebuild 
 
 #### 1. Clone the repository
 ```bash
-git clone [Insert Repository Link]
-cd wiet-hackverse-2-0-hackathon-project-submission-aiml-701-wa05_hackmatrix-main
+git clone https://github.com/deeperzz8356/mediseen.git
+cd mediseen
 ```
 
 #### 2. Frontend Setup
@@ -155,9 +157,10 @@ The gateway API (including model endpoints) will be available at: `http://localh
 - **Link:** [Kaggle - Chest X-Ray Images (Pneumonia)](https://www.kaggle.com/datasets/paultimothymooney/chest-xray-pneumonia)
 - **Link:** [Kaggle - Skin Cancer MNIST: HAM10000 (Skin)](https://www.kaggle.com/datasets/kmader/skin-cancer-mnist-ham10000)
 
-## 🔗 Project Links
-- **Screen Recording:** [Insert YouTube/Loom Link]
-- **Presentation Video:** [Insert Video Link]
+## Project Links
+
+- [Source repository](https://github.com/deeperzz8356/mediseen)
+- Demo recording: not yet linked.
 
 ## 🏗️ Architecture
 - **Agentic Workflow (LangGraph):**
