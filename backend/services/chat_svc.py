@@ -13,6 +13,12 @@ configured_model = os.getenv("OPENROUTER_CHAT_MODEL", "").strip()
 MODELS = (configured_model,) if configured_model.endswith(":free") else DEFAULT_FREE_MODELS
 CONNECTION_FAILURE = b"I'm having trouble connecting to my medical database. Please try again later."
 INCOMPLETE_REPLY = b"\n\nThe reply was interrupted. Try again for the complete answer."
+FAILED_ASSISTANT_REPLIES = frozenset((
+    CONNECTION_FAILURE.decode(),
+    "Chat service is currently unavailable (API Key missing).",
+    "An unexpected error occurred while processing your request.",
+    "I'm experiencing technical difficulties right now. Please try again later.",
+))
 logger = logging.getLogger(__name__)
 
 def _build_system_prompt() -> dict:
@@ -33,9 +39,21 @@ def _build_system_prompt() -> dict:
 
 
 def _normalize_messages(messages: list) -> list:
-    if not messages or messages[0].get("role") != "system":
-        return [_build_system_prompt(), *messages]
-    return messages
+    conversation = []
+    for message in messages:
+        content = message.get("content")
+        if (
+            message.get("role") == "assistant"
+            and isinstance(content, str)
+            and (content.strip() in FAILED_ASSISTANT_REPLIES or content.endswith(INCOMPLETE_REPLY.decode()))
+        ):
+            if conversation and conversation[-1].get("role") == "user":
+                conversation.pop()
+            continue
+        conversation.append(message)
+    if not conversation or conversation[0].get("role") != "system":
+        return [_build_system_prompt(), *conversation]
+    return conversation
 
 
 async def stream_chat_response(messages: list) -> AsyncGenerator[bytes, None]:
