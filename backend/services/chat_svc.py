@@ -1,10 +1,12 @@
 import os
 import httpx
 import json
+import logging
 from typing import AsyncGenerator
 
 OPENROUTER_API_KEY = os.getenv("OPENROUTER_API_KEY")
-MODEL = "anthropic/claude-3-haiku" # Fast and smart for medical chat
+MODEL = os.getenv("OPENROUTER_CHAT_MODEL", "").strip() or "openai/gpt-oss-20b:free"
+logger = logging.getLogger(__name__)
 
 def _build_system_prompt() -> dict:
     return {
@@ -38,7 +40,7 @@ async def stream_chat_response(messages: list) -> AsyncGenerator[bytes, None]:
     normalized_messages = _normalize_messages(messages)
 
     try:
-        async with httpx.AsyncClient(timeout=None) as client:
+        async with httpx.AsyncClient(timeout=httpx.Timeout(30.0, connect=10.0)) as client:
             async with client.stream(
                 "POST",
                 "https://openrouter.ai/api/v1/chat/completions",
@@ -57,8 +59,7 @@ async def stream_chat_response(messages: list) -> AsyncGenerator[bytes, None]:
                 },
             ) as response:
                 if response.status_code != 200:
-                    error_text = await response.aread()
-                    print(f"OpenRouter Error: {error_text.decode('utf-8', errors='ignore')}")
+                    logger.warning("OpenRouter chat failed with status %s for model %s", response.status_code, MODEL)
                     yield b"I'm having trouble connecting to my medical database. Please try again later."
                     return
 
@@ -85,8 +86,8 @@ async def stream_chat_response(messages: list) -> AsyncGenerator[bytes, None]:
                     if chunk:
                         yield chunk.encode("utf-8")
 
-    except Exception as e:
-        print(f"Chat Service Exception: {e}")
+    except Exception as exc:
+        logger.warning("OpenRouter chat failed with %s", type(exc).__name__)
         yield b"An unexpected error occurred while processing your request."
 
 
