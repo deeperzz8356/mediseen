@@ -119,14 +119,19 @@ def fetch_medical_context_object(prediction: str):
     # Ensure diet_rules structure exists
     rules_dict = data.get("diet_rules", data.get("diet", {}))
     restrictions_dict = rules_dict.get("restrictions", {})
+    description = data.get("description") or ""
+    definition = data.get("definition")
+    if not isinstance(definition, str) or not definition.strip():
+        definition = description if isinstance(description, str) else ""
     
     return DiseaseData(
         id=docs[0].id,
         name=data.get("disease_name", prediction),
+        definition=definition.strip(),
         symptoms=data.get("symptoms", []),
         precautions=data.get("precautions", []),
         diet_rules=DietRules(
-            description=data.get("description", ""),
+            description=description,
             triggers=data.get("triggers", []),
             avoid=rules_dict.get("avoid", []),
             recommended=rules_dict.get("recommended", []),
@@ -154,6 +159,7 @@ def fetch_medical_context(prediction: str) -> dict:
     
     return {
         "disease": obj.name,
+        "definition": obj.definition,
         "symptoms": obj.symptoms,
         "precautions": obj.precautions,
         "diet": {

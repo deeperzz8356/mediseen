@@ -18,6 +18,13 @@
     <!-- Physical activity / step counter (Android 10+) -->
     <uses-permission android:name="android.permission.ACTIVITY_RECOGNITION" />
 
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_HEALTH" />
+    <uses-feature android:name="android.hardware.sensor.stepcounter" android:required="false" />
+
+    <uses-permission android:name="android.permission.health.READ_STEPS" />
+    <queries><package android:name="com.google.android.apps.healthdata" /></queries>
+
     <application
         android:allowBackup="false"
         android:fullBackupContent="false"
@@ -57,11 +64,19 @@
                 <data android:scheme="com.mediseen.app" />
             </intent-filter>
 
-            <!-- Health Connect: show permission rationale -->
-            <intent-filter>
-                <action android:name="androidx.health.ACTION_SHOW_PERMISSIONS_RATIONALE" />
-            </intent-filter>
         </activity>
+
+        <service android:name=".activity.StepTrackingService" android:exported="false" android:foregroundServiceType="health" />
+
+        <activity android:name=".activity.HealthPermissionsActivity" android:exported="true">
+            <intent-filter><action android:name="androidx.health.ACTION_SHOW_PERMISSIONS_RATIONALE" /></intent-filter>
+        </activity>
+        <activity-alias android:name=".activity.ViewHealthPermissionUsage" android:targetActivity=".activity.HealthPermissionsActivity" android:exported="true" android:permission="android.permission.START_VIEW_PERMISSION_USAGE">
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW_PERMISSION_USAGE" />
+                <category android:name="android.intent.category.HEALTH_PERMISSIONS" />
+            </intent-filter>
+        </activity-alias>
 
         <!-- FileProvider for camera capture URI sharing -->
         <provider

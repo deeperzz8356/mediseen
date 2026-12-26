@@ -123,7 +123,7 @@ class ApiClient(private val contentResolver: ContentResolver) {
         val diet = json.optJSONObject("diet") ?: JSONObject()
         MedicalContext(
             name = json.optString("disease", disease),
-            overview = diet.optString("plan"),
+            overview = json.opt("definition") as? String ?: "",
             symptoms = json.stringList("symptoms"),
             precautions = json.stringList("precautions"),
             triggers = emptyList(),

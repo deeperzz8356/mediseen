@@ -3,7 +3,7 @@
     android:color="@color/hairline">
     <item>
         <shape android:shape="oval">
-            <solid android:color="@color/brand_pink_soft" />
+            <solid android:color="@color/brand_violet_soft" />
         </shape>
     </item>
     <item android:id="@android:id/mask">

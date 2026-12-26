@@ -26,6 +26,7 @@ class DietRules(BaseModel):
 class DiseaseData(BaseModel):
     id: str
     name: str
+    definition: str = ""
     symptoms: List[str] = []
     precautions: List[str] = []
     diet_rules: DietRules

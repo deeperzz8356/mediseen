@@ -55,7 +55,13 @@ data class MedicalContext(
     val avoid: List<String>,
 )
 
-data class ChatMessage(val role: String, val text: String)
+data class ChatMessage(val role: String, val text: String) {
+    companion object {
+        internal val Welcome = ChatMessage(
+            "assistant", "Hello! I’m Mediseen. Ask me a health question and I’ll explain it in plain language.",
+        )
+    }
+}
 data class DiagnoseInput(val uri: Uri, val symptoms: String, val locale: String)
 
 data class DietInput(

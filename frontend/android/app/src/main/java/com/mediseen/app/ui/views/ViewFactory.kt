@@ -73,9 +73,11 @@ fun LinearLayout.panel(
     backgroundColor: Int = Color.WHITE,
     block: LinearLayout.() -> Unit,
 ): MaterialCardView = MaterialCardView(context).apply {
-    radius = context.dp(22).toFloat()
-    cardElevation = context.dp(1).toFloat()
-    strokeWidth = 0
+    radius = context.dp(20).toFloat()
+    // Flat card with a hairline: elevation tints white cards lavender under Material 3.
+    cardElevation = 0f
+    strokeWidth = if (backgroundColor == Color.WHITE) context.dp(1) else 0
+    strokeColor = ContextCompat.getColor(context, R.color.hairline)
     setCardBackgroundColor(backgroundColor)
     addView(LinearLayout(context).apply {
         orientation = LinearLayout.VERTICAL
@@ -109,7 +111,7 @@ fun LinearLayout.secondaryAction(label: String, onClick: () -> Unit): MaterialBu
     background = context.rounded(Color.WHITE, 16, ContextCompat.getColor(context, R.color.hairline))
     strokeWidth = 0
     cornerRadius = context.dp(16)
-    elevation = context.dp(1).toFloat()
+    elevation = 0f
 }
 
 fun LinearLayout.input(

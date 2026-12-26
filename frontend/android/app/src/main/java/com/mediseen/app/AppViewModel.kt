@@ -19,6 +19,8 @@ import com.mediseen.app.data.LoadState
 import com.mediseen.app.data.MedicalContext
 import com.mediseen.app.data.ScanHistoryItem
 import com.mediseen.app.data.UserProfile
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.launch
 import org.json.JSONArray
 import org.json.JSONObject
@@ -48,7 +50,15 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
     var locale = prefs.getString("locale", "en") ?: "en"
         private set(value) { field = value; notifyChanged() }
     var profile: UserProfile? = null
-        private set(value) { field = value; notifyChanged() }
+        private set(value) {
+            val accountChanged = field?.uid != value?.uid
+            field = value
+            if (accountChanged) {
+                clearDiagnosis()
+                diagnosisHistory = LoadState.Idle
+            }
+            notifyChanged()
+        }
     var authBusy = false
         private set(value) { field = value; notifyChanged() }
     var authError: String? = null
@@ -67,16 +77,17 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
         private set(value) { field = value; notifyChanged() }
     var libraryState: LoadState<MedicalContext> = LoadState.Idle
         private set(value) { field = value; notifyChanged() }
-    var dietPrefillCondition = ""
-        private set(value) { field = value; notifyChanged() }
+    private var dietJob: Job? = null
+    private var groceryJob: Job? = null
     var chatBusy = false
         private set(value) { field = value; notifyChanged() }
     var chatError: String? = null
         private set(value) { field = value; notifyChanged() }
-    val chatMessages = mutableListOf(
-        ChatMessage("assistant", "Hello! I’m Mediseen. Ask me a health question and I’ll explain it in plain language."),
-    )
-    val diagnosisHistory = mutableListOf<ScanHistoryItem>()
+    val chatMessages = mutableListOf(ChatMessage.Welcome)
+    var diagnosisHistory: LoadState<List<ScanHistoryItem>> = LoadState.Idle
+        private set(value) { field = value; notifyChanged() }
+    private var historyRequestId = 0L
+    private var diagnosisRequestId = 0L
 
     init {
         if (stage == AppStage.MAIN) enterMainApp()
@@ -221,11 +232,18 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun diagnose(input: DiagnoseInput) {
+        if (diagnosisState is LoadState.Loading) return
+        val request = ++diagnosisRequestId
         diagnosisState = LoadState.Loading
         diagnosisContextState = LoadState.Idle
-        withToken { token ->
+        withToken(onFailure = {
+            if (request == diagnosisRequestId) diagnosisState = LoadState.Error("Couldn’t start the scan. Try again.")
+        }) { token ->
+            if (request != diagnosisRequestId) return@withToken
             viewModelScope.launch {
-                diagnosisState = runCatching { api.diagnose(token, input) }.fold(
+                val response = runCatching { api.diagnose(token, input) }
+                if (request != diagnosisRequestId) return@launch
+                diagnosisState = response.fold(
                     {
                         if (profile?.uid?.startsWith("guest_") == true) saveGuestHistory(it) else loadHistory()
                         LoadState.Success(it)
@@ -237,6 +255,7 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun clearDiagnosis() {
+        diagnosisRequestId++
         diagnosisState = LoadState.Idle
         diagnosisContextState = LoadState.Idle
     }
@@ -254,25 +273,16 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
 
     fun loadHistory() {
         val uid = profile?.uid ?: return
+        val request = ++historyRequestId
         if (uid.startsWith("guest_")) {
-            val array = runCatching { JSONArray(prefs.getString("guest_history", "[]")) }.getOrDefault(JSONArray())
-            diagnosisHistory.clear()
-            (0 until array.length()).mapNotNullTo(diagnosisHistory) { index ->
-                val item = array.optJSONObject(index) ?: return@mapNotNullTo null
-                ScanHistoryItem(
-                    id = item.optString("id"), disease = item.optString("disease"), confidence = item.optDouble("confidence"),
-                    summary = item.optString("summary"), timestamp = item.optString("timestamp"),
-                    heatmapUrl = item.optString("heatmapUrl").takeIf(String::isNotBlank),
-                    reportUrl = item.optString("reportUrl").takeIf(String::isNotBlank),
-                )
-            }
-            notifyChanged()
+            diagnosisHistory = LoadState.Success(readGuestHistory())
             return
         }
+        diagnosisHistory = LoadState.Loading
         FirebaseFirestore.getInstance().collection("diagnosis_records").whereEqualTo("uid", uid).get()
             .addOnSuccessListener { snapshot ->
-                diagnosisHistory.clear()
-                snapshot.documents.map { document ->
+                if (request != historyRequestId || profile?.uid != uid) return@addOnSuccessListener
+                val records = snapshot.documents.map { document ->
                     val knowledge = document.get("deep_knowledge") as? Map<*, *>
                     ScanHistoryItem(
                         id = document.id,
@@ -283,35 +293,59 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
                         heatmapUrl = document.getString("heatmap_url"),
                         reportUrl = document.getString("report_url"),
                     )
-                }.sortedByDescending { it.timestamp }.take(10).forEach(diagnosisHistory::add)
-                notifyChanged()
+                }.sortedByDescending { it.timestamp }.take(10)
+                diagnosisHistory = LoadState.Success(records)
+            }
+            .addOnFailureListener {
+                if (request == historyRequestId && profile?.uid == uid) {
+                    diagnosisHistory = LoadState.Error("Couldn’t load saved scans. Try again.")
+                }
             }
     }
 
+    private fun readGuestHistory(): List<ScanHistoryItem> {
+        val array = runCatching { JSONArray(prefs.getString("guest_history", "[]")) }.getOrDefault(JSONArray())
+        return (0 until array.length()).mapNotNull { index ->
+            val item = array.optJSONObject(index) ?: return@mapNotNull null
+            val timestamp = item.optString("timestamp")
+            ScanHistoryItem(
+                id = item.optString("id").ifBlank { "legacy-$index-$timestamp" },
+                disease = item.optString("disease"), confidence = item.optDouble("confidence"),
+                summary = item.optString("summary"), timestamp = timestamp,
+                heatmapUrl = item.optString("heatmapUrl").takeIf(String::isNotBlank),
+                reportUrl = item.optString("reportUrl").takeIf(String::isNotBlank),
+            )
+        }
+    }
+
     fun generateDiet(input: DietInput) {
+        if (dietState is LoadState.Loading) return
+        groceryJob?.cancel()
         dietState = LoadState.Loading
         groceryState = LoadState.Idle
-        viewModelScope.launch {
-            dietState = runCatching { api.generateDiet(profile?.uid ?: "anonymous", input) }.fold(
+        dietJob = viewModelScope.launch {
+            val result = runCatching { api.generateDiet(profile?.uid ?: "anonymous", input) }
+            ensureActive()
+            dietState = result.fold(
                 { LoadState.Success(it) }, { LoadState.Error(it.message ?: "Unable to generate a diet plan") },
             )
         }
     }
 
     fun clearDiet() {
+        dietJob?.cancel()
+        groceryJob?.cancel()
         dietState = LoadState.Idle
         groceryState = LoadState.Idle
     }
 
-    fun setDietPrefill(condition: String) {
-        dietPrefillCondition = condition
-        clearDiet()
-    }
-
     fun loadGroceryList(plan: DietPlan) {
+        if (groceryState is LoadState.Loading || (dietState as? LoadState.Success)?.value != plan) return
         groceryState = LoadState.Loading
-        viewModelScope.launch {
-            groceryState = runCatching { api.groceryList(plan, locale) }.fold(
+        groceryJob = viewModelScope.launch {
+            val result = runCatching { api.groceryList(plan, locale) }
+            ensureActive()
+            groceryState = result.fold(
                 { LoadState.Success(it) }, { LoadState.Error(it.message ?: "Unable to create grocery list") },
             )
         }
@@ -382,7 +416,7 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
         }.addOnFailureListener { authBusy = false; updateAuthError(it.message) }
     }
 
-    private fun withToken(block: (String) -> Unit) {
+    private fun withToken(onFailure: (Exception) -> Unit = { updateAuthError(it.message) }, block: (String) -> Unit) {
         val guest = profile?.uid?.takeIf { it.startsWith("guest_") }
         if (guest != null) return block(guest)
         val user = auth.currentUser
@@ -391,24 +425,24 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
             return
         }
         user.getIdToken(false).addOnSuccessListener { block(it.token.orEmpty()) }
-            .addOnFailureListener { updateAuthError(it.message) }
+            .addOnFailureListener { onFailure(it) }
     }
 
     private fun saveGuestHistory(result: DiagnosisResult) {
         val item = ScanHistoryItem(
-            id = result.sessionId, disease = result.disease, confidence = result.confidence,
+            id = result.sessionId.ifBlank { UUID.randomUUID().toString() }, disease = result.disease, confidence = result.confidence,
             summary = result.explanation, timestamp = Instant.now().toString(),
             heatmapUrl = result.heatmapUrl, reportUrl = result.reportUrl,
         )
-        diagnosisHistory.add(0, item)
-        while (diagnosisHistory.size > 10) diagnosisHistory.removeAt(diagnosisHistory.lastIndex)
+        val history = (listOf(item) + readGuestHistory().filterNot { it.id == item.id }).take(10)
         val array = JSONArray().apply {
-            diagnosisHistory.forEach {
+            history.forEach {
                 put(JSONObject().put("id", it.id).put("disease", it.disease).put("confidence", it.confidence)
                     .put("summary", it.summary).put("timestamp", it.timestamp).put("heatmapUrl", it.heatmapUrl).put("reportUrl", it.reportUrl))
             }
         }
         prefs.edit().putString("guest_history", array.toString()).apply()
+        diagnosisHistory = LoadState.Success(history)
     }
 
     private fun updateAuthError(message: String?) { authError = message ?: "Authentication failed" }

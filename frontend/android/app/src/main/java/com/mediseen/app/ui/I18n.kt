@@ -29,6 +29,18 @@ private val translations = mapOf(
 
 fun tr(locale: String, key: String): String = translations[locale]?.get(key) ?: when (key) {
     "home" -> "Home"
+    "health" -> when (locale) {
+        "hi" -> "स्वास्थ्य"
+        "es" -> "Salud"
+        "fr" -> "Santé"
+        "ar" -> "الصحة"
+        "te" -> "ఆరోగ్యం"
+        "de" -> "Gesundheit"
+        "ko" -> "건강"
+        "ja" -> "健康"
+        "zh" -> "健康"
+        else -> "Health"
+    }
     "diagnose" -> "Diagnose"
     "diet" -> "Diet"
     "library" -> "Library"
@@ -41,6 +53,18 @@ fun tr(locale: String, key: String): String = translations[locale]?.get(key) ?: 
     "profile_title" -> "Your profile"
     "start_scan" -> "Start scan"
     "scan_report" -> "Scan report"
+    "scan_history" -> when (locale) {
+        "hi" -> "स्कैन इतिहास"
+        "es" -> "Historial"
+        "fr" -> "Historique"
+        "ar" -> "سجل الفحوصات"
+        "te" -> "స్కాన్ చరిత్ర"
+        "de" -> "Verlauf"
+        "ko" -> "스캔 기록"
+        "ja" -> "スキャン履歴"
+        "zh" -> "扫描历史"
+        else -> "History"
+    }
     "activity" -> "Activity"
     "create_plan" -> "Create meal plan"
     "language" -> "Language"
