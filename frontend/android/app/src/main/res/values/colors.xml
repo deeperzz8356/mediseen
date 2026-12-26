@@ -1,9 +1,27 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <color name="primary_color">#0F766E</color>
-    <color name="primary_container">#D6F5EF</color>
-    <color name="secondary_color">#2563EB</color>
-    <color name="tertiary_color">#7C3AED</color>
+    <!-- One brand hue (violet) drives every interactive element. Other hues are semantic only. -->
     <color name="surface_color">#F8FAFC</color>
     <color name="on_primary">#FFFFFF</color>
+    <color name="canvas">#F4F5FB</color>
+    <color name="ink">#0D172C</color>
+    <color name="muted_ink">#5F6B7E</color>
+    <color name="quiet_ink">#9AA7B8</color>
+    <color name="hairline">#E6E8F0</color>
+    <color name="brand_violet">#7C3AED</color>
+    <color name="brand_violet_deep">#5B21B6</color>
+    <color name="brand_violet_soft">#F1EAFE</color>
+    <color name="brand_pink">#E8457A</color>
+    <color name="brand_pink_soft">#FFF0F4</color>
+    <color name="brand_blue">#3B82F6</color>
+    <color name="brand_blue_soft">#EAF2FF</color>
+    <color name="positive">#10B981</color>
+    <color name="positive_ink">#087D66</color>
+    <color name="positive_soft">#E8F8F2</color>
+    <color name="streak">#F97316</color>
+    <color name="streak_soft">#FFF1E6</color>
+    <color name="warning_soft">#FFF8EB</color>
+    <color name="navy">#16123A</color>
+    <color name="surface_subtle">#F8F9FC</color>
+    <color name="danger">#BA1A1A</color>
 </resources>
