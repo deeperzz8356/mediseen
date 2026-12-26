@@ -5,7 +5,14 @@ import logging
 from typing import AsyncGenerator
 
 OPENROUTER_API_KEY = os.getenv("OPENROUTER_API_KEY")
-MODEL = os.getenv("OPENROUTER_CHAT_MODEL", "").strip() or "openai/gpt-oss-20b:free"
+DEFAULT_FREE_MODELS = (
+    "nvidia/nemotron-3.5-lightning:free",
+    "google/gemma-4-26b-a4b-it:free",
+)
+configured_model = os.getenv("OPENROUTER_CHAT_MODEL", "").strip()
+MODELS = (configured_model,) if configured_model.endswith(":free") else DEFAULT_FREE_MODELS
+CONNECTION_FAILURE = b"I'm having trouble connecting to my medical database. Please try again later."
+INCOMPLETE_REPLY = b"\n\nThe reply was interrupted. Try again for the complete answer."
 logger = logging.getLogger(__name__)
 
 def _build_system_prompt() -> dict:
@@ -38,6 +45,7 @@ async def stream_chat_response(messages: list) -> AsyncGenerator[bytes, None]:
         return
 
     normalized_messages = _normalize_messages(messages)
+    reply_started = False
 
     try:
         async with httpx.AsyncClient(timeout=httpx.Timeout(30.0, connect=10.0)) as client:
@@ -51,16 +59,17 @@ async def stream_chat_response(messages: list) -> AsyncGenerator[bytes, None]:
                     "Content-Type": "application/json"
                 },
                 json={
-                    "model": MODEL,
+                    "models": MODELS,
                     "messages": normalized_messages,
                     "temperature": 0.7,
                     "max_tokens": 1000,
+                    "reasoning": {"enabled": False},
                     "stream": True,
                 },
             ) as response:
                 if response.status_code != 200:
-                    logger.warning("OpenRouter chat failed with status %s for model %s", response.status_code, MODEL)
-                    yield b"I'm having trouble connecting to my medical database. Please try again later."
+                    logger.warning("OpenRouter chat failed with status %s for models %s", response.status_code, MODELS)
+                    yield CONNECTION_FAILURE
                     return
 
                 async for line in response.aiter_lines():
@@ -76,6 +85,10 @@ async def stream_chat_response(messages: list) -> AsyncGenerator[bytes, None]:
                         data = json.loads(payload)
                     except json.JSONDecodeError:
                         continue
+                    if data.get("error"):
+                        logger.warning("OpenRouter chat stream returned an upstream error for models %s", MODELS)
+                        yield INCOMPLETE_REPLY if reply_started else CONNECTION_FAILURE
+                        return
 
                     choices = data.get("choices") or []
                     if not choices:
@@ -83,12 +96,15 @@ async def stream_chat_response(messages: list) -> AsyncGenerator[bytes, None]:
 
                     delta = choices[0].get("delta") or {}
                     chunk = delta.get("content")
-                    if chunk:
+                    if isinstance(chunk, str) and chunk:
+                        reply_started = True
                         yield chunk.encode("utf-8")
+                if not reply_started:
+                    yield CONNECTION_FAILURE
 
     except Exception as exc:
         logger.warning("OpenRouter chat failed with %s", type(exc).__name__)
-        yield b"An unexpected error occurred while processing your request."
+        yield INCOMPLETE_REPLY if reply_started else b"An unexpected error occurred while processing your request."
 
 
 async def get_chat_response(messages: list) -> str:
